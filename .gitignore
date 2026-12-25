@@ -1,0 +1,15 @@
+# 認証情報
+.env*
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Terraform（1-4から使う）
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

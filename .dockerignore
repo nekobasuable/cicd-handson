@@ -1,0 +1,9 @@
+# 本番イメージに不要なもの、入ってはいけないものを除く
+.git
+.github
+.venv
+.env*
+tests
+**/__pycache__
+.pytest_cache
+*.md
