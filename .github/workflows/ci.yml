@@ -1,0 +1,51 @@
+name: CI
+
+# いつ動くか：PRを出したとき・更新したときと、mainに入ったとき
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# このパイプラインに渡す権限は「コードを読む」だけ
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 外部の部品は、版の名前ではなく中身を示す番号で固定する
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: 部品を入れる
+        run: pip install -r requirements-dev.txt
+      - name: テストする
+        run: python -m pytest
+
+  build:
+    needs: test # testが通ったときだけ動く
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: イメージをビルドする
+        run: docker build -t "cicd-handson:${GITHUB_SHA}" .
+      - name: 起動して応答を確かめる
+        run: |
+          docker run -d --name handson -p 8080:8080 -e APP_VERSION="${GITHUB_SHA}" "cicd-handson:${GITHUB_SHA}"
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/health
+      - name: 管理者（root）で動いていないことを確かめる
+        run: |
+          uid="$(docker exec handson id -u)"
+          echo "uid=${uid}"
+          test "${uid}" -gt 0
+      - name: 失敗したときだけログを出す
+        if: failure()
+        run: docker logs handson
