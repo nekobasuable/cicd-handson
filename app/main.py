@@ -9,7 +9,7 @@ app = FastAPI(title="cicd-handson")
 
 def calc_fee(amount: int) -> int:
     """振込額が3万円未満なら220円、3万円以上なら440円。"""
-    return 220 if amount < 30_000 else 440
+    return 330 if amount < 30_000 else 440
 
 
 @app.get("/health")
