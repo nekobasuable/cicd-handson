@@ -44,6 +44,11 @@ import {
   id = "cicd-handson-ci"
 }
 
+import {
+  to = aws_ecr_repository.app
+  id = "cicd-handson"
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://${local.oidc_host}"
   client_id_list = ["sts.amazonaws.com"]
@@ -120,10 +125,70 @@ data "aws_iam_policy_document" "ci" {
     actions   = ["logs:DescribeLogGroups"]
     resources = ["*"]
   }
+
+  # ECR：送ることと検査はできる。消すことと、設定を変えることはできない
+  statement {
+    sid       = "LoginToEcr"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+  statement {
+    sid = "PushAndScanImage"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:InitiateLayerUpload",
+      "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload",
+      "ecr:PutImage",
+      "ecr:BatchGetImage",
+      "ecr:ListImages",
+      "ecr:StartImageScan",
+      "ecr:DescribeImageScanFindings",
+    ]
+    resources = [aws_ecr_repository.app.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "ci" {
   name   = "cicd-handson-ci"
   role   = aws_iam_role.ci.id
   policy = data.aws_iam_policy_document.ci.json
+}
+
+# ---- 1-5で手作業で作ったイメージの置き場所 ----
+# 承認したイメージが毎晩消えないよう、「環境」ではなく「土台」に置く
+
+resource "aws_ecr_repository" "app" {
+  name                 = "cicd-handson"
+  image_tag_mutability = "IMMUTABLE"
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
+
+  # 検査はパイプラインから明示的に始めるので、自動では行わない
+  image_scanning_configuration {
+    scan_on_push = false
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# 保存料を抑えるため、新しい20個だけ残す
+resource "aws_ecr_lifecycle_policy" "app" {
+  repository = aws_ecr_repository.app.name
+  policy = jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "Keep the latest 20 images"
+      selection = {
+        tagStatus   = "any"
+        countType   = "imageCountMoreThan"
+        countNumber = 20
+      }
+      action = { type = "expire" }
+    }]
+  })
 }
