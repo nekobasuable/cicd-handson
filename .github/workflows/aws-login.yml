@@ -1,0 +1,30 @@
+
+
+name: AWS login check
+
+# 画面のボタンから手動で動かす
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHubに「身分証（OIDCトークン）」の発行を頼む権限
+
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 身分証をAWSに見せ、期限付きの認証情報と交換する
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: gha-${{ github.run_id }}
+          aws-region: ap-northeast-1
+          mask-aws-account-id: true
+          retry-max-attempts: 3 # 標準は12回。拒否されたときに早く結果を出す
+      # 公開ログにアカウントIDを出さないよう、ロール名の部分だけを表示する
+      - name: 誰としてAWSに入ったかを確かめる
+        run: |
+          set -o pipefail
+          aws sts get-caller-identity --query Arn --output text | cut -d: -f6
