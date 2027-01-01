@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - name: イメージをビルドする
-        run: docker build -t "cicd-handson:${GITHUB_SHA}" .
+        run: docker build --provenance=false -t "cicd-handson:${GITHUB_SHA}" .
       - name: 起動して応答を確かめる
         run: |
           docker run -d --name handson -p 8080:8080 -e APP_VERSION="${GITHUB_SHA}" "cicd-handson:${GITHUB_SHA}"
