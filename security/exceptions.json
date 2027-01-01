@@ -1,0 +1,14 @@
+[
+  {
+    "id": "CVE-2026-151128",
+    "package": "perl",
+    "reason": "Module::Loadはイメージに含まれない（perl-baseのみ）。Debian 13の修正版は未提供",
+    "expires": "2027-01-31"
+  },
+  {
+    "id": "CVE-2026-151129",
+    "package": "perl",
+    "reason": "Module::Loadはイメージに含まれない（perl-baseのみ）。Debian 13の修正版は未提供",
+    "expires": "2027-01-31"
+  }
+]
