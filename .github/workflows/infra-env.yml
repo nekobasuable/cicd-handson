@@ -1,0 +1,78 @@
+name: Infra env
+
+on:
+  # 画面のボタンから、作成か削除を選んで動かす
+  workflow_dispatch:
+    inputs:
+      action:
+        description: apply=作成・更新、destroy=削除
+        type: choice
+        options: [apply, destroy]
+        required: true
+  # 毎晩の自動削除。毎時0分は混雑で遅れやすいので、分をずらす
+  schedule:
+    - cron: "53 22 * * *"
+      timezone: "Asia/Tokyo"
+    # 1回目が遅れたり飛ばされたりしたときの予備。何も無ければ何もしない
+    - cron: "23 3 * * *"
+      timezone: "Asia/Tokyo"
+
+permissions:
+  contents: read
+  id-token: write
+
+# 作成と削除が同時に走らないよう、1つずつ順番に動かす
+concurrency:
+  group: infra-env
+  cancel-in-progress: false
+
+env:
+  # 定時の実行は必ず削除。手動のときだけ、選んだ操作を使う
+  ACTION: ${{ github.event_name == 'schedule' && 'destroy' || inputs.action }}
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  env:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: infra/env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: gha-${{ github.run_id }}
+          aws-region: ap-northeast-1
+          mask-aws-account-id: true
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: 状態ファイルの置き場につなぐ
+        env:
+          STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: terraform init -input=false -lockfile=readonly -backend-config="bucket=${STATE_BUCKET}"
+
+      - name: 作成・更新する
+        if: env.ACTION == 'apply'
+        run: terraform apply -input=false -auto-approve
+
+      - name: 削除する
+        if: env.ACTION == 'destroy'
+        run: terraform destroy -input=false -auto-approve
+
+      # Terraformの記録と、AWSの実物の両方で「残っていない」ことを確かめる
+      - name: 消えたことを確かめる
+        if: env.ACTION == 'destroy'
+        run: |
+          remaining="$(terraform state list)"
+          echo "Terraformの記録: ${remaining:-なし}"
+          test -z "${remaining}"
+          count="$(aws logs describe-log-groups --log-group-name-prefix /cicd-handson/ --query 'length(logGroups)' --output text)"
+          echo "AWSに残るロググループ: ${count}"
+          test "${count}" = "0"
